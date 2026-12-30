@@ -34,7 +34,7 @@ pub fn translate(tracee: &mut Tracee) {
         tracee.regs.set(
             SysResult,
             // errno is negative
-            error.get_errno() as Word,
+            (-(error.get_errno() as i32)) as Word,
             "following error during exit translation, setting errno",
         );
     };

@@ -136,7 +136,7 @@ const PTRACE_GETREGS: usize = libc::PTRACE_GETREGS as _;
     ),
     all(target_os = "linux", target_arch = "aarch64"),
 ))]
-const PTRACE_SETREGS: usize = 12;
+const PTRACE_SETREGS: usize = 13;
 
 #[cfg(not(any(
     all(
@@ -172,19 +172,29 @@ impl RegisterSet {
         #[cfg(any(target_arch = "aarch64"))]
         {
             let mut data = MaybeUninit::uninit();
-            let regs = libc::iovec {
+            let expected_len = std::mem::size_of::<RegisterSet>();
+            let mut regs = libc::iovec {
                 iov_base: data.as_mut_ptr() as *mut c_void,
-                iov_len: std::mem::size_of::<RegisterSet>(),
+                iov_len: expected_len,
             };
             let res = unsafe {
                 libc::ptrace(
                     PTRACE_GETREGSET as _,
                     libc::pid_t::from(pid),
                     NT_PRSTATUS,
-                    &regs as *const _ as *const c_void,
+                    &mut regs as *mut _ as *mut c_void,
                 )
             };
             nix::errno::Errno::result(res)?;
+            if regs.iov_len != expected_len {
+                return Err(Error::errno_with_msg(
+                    Errno::EIO,
+                    format!(
+                        "PTRACE_GETREGSET returned {} bytes, expected {}",
+                        regs.iov_len, expected_len
+                    ),
+                ));
+            }
             Ok(unsafe { data.assume_init() })
         }
     }
